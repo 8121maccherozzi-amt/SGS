@@ -1,0 +1,17 @@
+# Termini tecnici suggeriti a Whisper per migliorarne il riconoscimento (uno per riga).
+# Le righe che iniziano con # sono ignorate. Massimo ~200 parole in totale.
+AMT
+ANSFISA
+SGS
+Sistema di Gestione della Sicurezza
+Metropolitana di Genova
+Ferrovia Genova-Casella
+Ferrovia Principe-Granarolo
+filovia
+Hazard Log
+RSGS
+Organismo Tecnico
+Autorizzazione di Sicurezza
+CEI EN 50126
+non conformità
+audit
