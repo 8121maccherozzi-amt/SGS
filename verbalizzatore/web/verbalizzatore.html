@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verbalizzatore riunioni</title>
+<style>
+:root{
+  --bg:#f6f7f9;--card:#fff;--fg:#1d2430;--muted:#5d6878;--line:#dde2e8;
+  --accent:#0b5cad;--accent-fg:#fff;--warn-bg:#fff6e0;--warn-fg:#7a5600;--err:#b3261e;
+  --row-alt:#f9fafb;--chip:#eef3f9;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#14181e;--card:#1c222a;--fg:#e4e8ee;--muted:#9aa5b4;--line:#2e3742;
+  --accent:#5aa2ef;--accent-fg:#0b1420;--warn-bg:#33290f;--warn-fg:#f0cf7a;--err:#ff8a80;
+  --row-alt:#20272f;--chip:#243041;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:16px 16px 120px}
+h1{font-size:1.5rem;margin:.2em 0}
+h2{font-size:1.1rem;margin:0 0 .6em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:14px 0}
+.muted{color:var(--muted)}
+.small{font-size:.85rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:3px}
+input[type=text],input[type=number],select,textarea{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);font:inherit}
+textarea{min-height:180px;resize:vertical}
+button{font:inherit;padding:7px 14px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button.primario{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+.azioni{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.avviso{background:var(--warn-bg);color:var(--warn-fg);border-radius:8px;padding:10px 12px;font-size:.9rem}
+.barra{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:8px 0}
+.barra>div{height:100%;width:0;background:var(--accent);transition:width .3s}
+#log{font:12px/1.4 Consolas,monospace;max-height:140px;overflow:auto;white-space:pre-wrap;color:var(--muted);margin-top:8px}
+.nascosto{display:none!important}
+#trascrizione .riga{display:grid;grid-template-columns:78px 170px 1fr;gap:8px;padding:5px 4px;border-top:1px solid var(--line);align-items:start}
+#trascrizione .riga:nth-child(even){background:var(--row-alt)}
+#trascrizione .riga.continua select{opacity:.45}
+.ts{font:12px Consolas,monospace;padding:3px 6px;border-radius:4px;border:1px solid var(--line);background:var(--chip);color:var(--fg)}
+.testo{outline:none;padding:2px 4px;border-radius:4px;min-height:1.5em}
+.testo:focus{background:var(--chip)}
+#trascrizione select{padding:3px 5px;font-size:.85rem}
+table.nomi{border-collapse:collapse;width:100%}
+table.nomi td{padding:4px 6px;border-top:1px solid var(--line)}
+.pallino{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+#lettore{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 16px}
+#lettore audio{width:100%}
+.errore{color:var(--err)}
+@media (max-width:640px){#trascrizione .riga{grid-template-columns:1fr}}
+@media print{body{background:#fff}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Verbalizzatore riunioni</h1>
+  <p class="muted">Trascrizione e riconoscimento degli interlocutori eseguiti <b>interamente nel browser</b>: l'audio non viene inviato a nessun server. Serve solo Internet al primo utilizzo, per scaricare i modelli (poi restano in memoria nel browser).</p>
+
+  <div id="ripristino" class="card avviso nascosto">
+    È presente un lavoro non concluso salvato in questo browser.
+    <div class="azioni"><button id="btnRipristina">Ripristina</button><button id="btnScarta">Scarta</button></div>
+  </div>
+
+  <!-- 1. Audio e opzioni -->
+  <section class="card">
+    <h2>1. Registrazione</h2>
+    <div class="grid">
+      <div><label for="file">File audio (MP3, WAV, M4A, OGG)</label><input id="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.mp4"></div>
+      <div><label for="modello">Qualità della trascrizione</label>
+        <select id="modello">
+          <option value="veloce">Veloce – Whisper base (≈130 MB)</option>
+          <option value="bilanciato" selected>Bilanciata – Whisper small (≈250 MB)</option>
+          <option value="preciso">Precisa – Whisper large-v3-turbo (≈1,1 GB, lenta senza GPU)</option>
+        </select></div>
+      <div><label for="numInt">Numero di interlocutori</label>
+        <select id="numInt"><option value="0">Automatico</option></select></div>
+      <div><label for="diar">Riconoscimento interlocutori</label>
+        <select id="diar"><option value="1" selected>Sì</option><option value="0">No</option></select></div>
+    </div>
+    <p id="infoHw" class="small muted"></p>
+    <div class="azioni">
+      <button id="btnAvvia" class="primario" disabled>Avvia trascrizione</button>
+      <button id="btnStop" disabled>Interrompi</button>
+      <button id="btnApri">Apri progetto salvato…</button>
+      <input id="fileProgetto" type="file" accept=".json" class="nascosto">
+    </div>
+    <div id="stato" class="nascosto">
+      <div class="barra"><div id="barra"></div></div>
+      <div id="statoTesto" class="small"></div>
+      <div id="log"></div>
+    </div>
+  </section>
+
+  <!-- 2. Interlocutori -->
+  <section id="secNomi" class="card nascosto">
+    <h2>2. Interlocutori</h2>
+    <p class="small muted">Scrivi il nome di ciascun interlocutore. Per capire chi è, clicca sull'orario di un suo intervento e ascolta. Le attribuzioni sbagliate si correggono riga per riga nella trascrizione.</p>
+    <table class="nomi" id="tabNomi"></table>
+    <div class="azioni">
+      <button id="btnAggInt">+ Aggiungi interlocutore</button>
+      <span id="boxRicalcola" class="nascosto" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span class="small muted">Ricalcola con</span>
+        <select id="numInt2" style="width:auto"></select>
+        <button id="btnRicalcola">Ricalcola interlocutori</button>
+      </span>
+    </div>
+  </section>
+
+  <!-- 3. Trascrizione -->
+  <section id="secTrascr" class="card nascosto">
+    <h2>3. Trascrizione <span class="small muted">(testo modificabile: clicca e correggi)</span></h2>
+    <div id="trascrizione"></div>
+  </section>
+
+  <!-- 4. Conclusioni -->
+  <section id="secConcl" class="card nascosto">
+    <h2>4. Conclusioni</h2>
+    <ol class="small">
+      <li>Premi <b>Copia richiesta per Claude</b>: copia le istruzioni e la trascrizione.</li>
+      <li>Apri claude.ai, incolla (Ctrl+V) e invia.</li>
+      <li>Copia la risposta di Claude e incollala qui sotto. Puoi modificarla.</li>
+    </ol>
+    <p class="avviso small">In questo modo il <b>testo</b> della riunione (non l'audio) viene inviato a un servizio esterno. Verifica che sia consentito dalle regole aziendali per il tipo di riunione.</p>
+    <div class="grid">
+      <div><label for="titolo">Titolo del verbale</label><input id="titolo" type="text" placeholder="es. Riesame SGS Metropolitana – 26/11/2026"></div>
+      <div><label for="contesto">Contesto (facoltativo, aiuta Claude)</label><input id="contesto" type="text" placeholder="es. riunione periodica RSGS con i responsabili di esercizio"></div>
+    </div>
+    <div class="azioni"><button id="btnCopiaPrompt" class="primario">Copia richiesta per Claude</button><span id="copiato" class="small muted"></span></div>
+    <label for="conclusioni" style="margin-top:12px">Conclusioni (incolla qui la risposta)</label>
+    <textarea id="conclusioni" placeholder="## Sintesi&#10;...&#10;## Argomenti trattati&#10;..."></textarea>
+  </section>
+
+  <!-- 5. Esporta -->
+  <section id="secEsporta" class="card nascosto">
+    <h2>5. Esporta il verbale</h2>
+    <div class="azioni">
+      <button id="btnDoc" class="primario">Scarica Word (.doc)</button>
+      <button id="btnStampa">Stampa / Salva PDF</button>
+      <button id="btnTxt">Scarica testo (.txt)</button>
+      <button id="btnSalva">Salva progetto (.json)</button>
+    </div>
+    <p class="small muted">Il file .doc si apre con Word o LibreOffice. «Salva progetto» permette di riprendere il lavoro in seguito senza ritrascrivere.</p>
+  </section>
+</main>
+<div id="lettore" class="nascosto"><audio id="audio" controls preload="metadata"></audio></div>
+
+<script type="module">
+// ---------------------------------------------------------------------------
+// Configurazione
+// ---------------------------------------------------------------------------
+const TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+const SR = 16000;
+const MODELLI = {
+  veloce:     { id: 'Xenova/whisper-base' },
+  bilanciato: { id: 'Xenova/whisper-small' },
+  preciso:    { id: 'onnx-community/whisper-large-v3-turbo' },
+};
+const MODELLO_VOCE = 'Xenova/wavlm-base-plus-sv';
+const COLORI = ['#1f77b4','#d62728','#2ca02c','#9467bd','#ff7f0e','#17becf','#8c564b','#e377c2','#7f7f7f','#bcbd22'];
+// frasi tipiche che Whisper "inventa" sui silenzi
+const ALLUCINAZIONI = /(amara\.org|sottotitoli (creati|a cura|e revisione)|grazie per la visione|iscriviti al canale|^\W*$)/i;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hms = (s) => { s = Math.max(0, Math.round(s)); return [s/3600|0, (s%3600)/60|0, s%60].map(x => String(x).padStart(2,'0')).join(':'); };
+
+// ---------------------------------------------------------------------------
+// Stato
+// ---------------------------------------------------------------------------
+let stato = nuovoStato();
+function nuovoStato() {
+  return { versione: 1, file: '', durata: 0, modello: '', segmenti: [], nomi: [], titolo: '', contesto: '', conclusioni: '' };
+}
+let audioPCM = null;      // Float32Array 16 kHz mono
+let fileAudio = null;
+let interrotto = false;
+let pool = [];
+
+// ---------------------------------------------------------------------------
+// Worker (modelli eseguiti fuori dal thread della pagina)
+// ---------------------------------------------------------------------------
+const CODICE_WORKER = `
+// worker "classico" + import dinamico: i worker di tipo module non partono da file:// in Chrome/Edge
+const libreria = import('${TJS}').then(m => { m.env.allowLocalModels = false; return m; });
+let asr = null, voce = null, voceProc = null;
+const avanzamento = (p) => self.postMessage({ tipo: 'download', p });
+self.onmessage = async ({ data: m }) => {
+  try {
+    const { pipeline, AutoProcessor, AutoModel } = await libreria;
+    if (m.tipo === 'carica-asr') {
+      asr = await pipeline('automatic-speech-recognition', m.modello, { device: m.device, dtype: m.dtype, progress_callback: avanzamento });
+      self.postMessage({ id: m.id, ok: true });
+    } else if (m.tipo === 'asr') {
+      const out = await asr(m.audio, { language: 'italian', task: 'transcribe', return_timestamps: true });
+      self.postMessage({ id: m.id, ok: true, out: { text: out.text, chunks: out.chunks || [] } });
+    } else if (m.tipo === 'carica-voce') {
+      voceProc = await AutoProcessor.from_pretrained(m.modello, { progress_callback: avanzamento });
+      voce = await AutoModel.from_pretrained(m.modello, { device: 'wasm', dtype: 'q8', progress_callback: avanzamento });
+      self.postMessage({ id: m.id, ok: true });
+    } else if (m.tipo === 'voce') {
+      const inputs = await voceProc(m.audio);
+      const { embeddings } = await voce(inputs);
+      const v = new Float32Array(embeddings.data);
+      self.postMessage({ id: m.id, ok: true, out: v }, [v.buffer]);
+    }
+  } catch (e) {
+    self.postMessage({ id: m.id, ok: false, errore: String(e && e.message || e) });
+  }
+};`;
+
+class Lavoratore {
+  constructor() {
+    const url = URL.createObjectURL(new Blob([CODICE_WORKER], { type: 'text/javascript' }));
+    this.w = new Worker(url);
+    this.attese = new Map(); this.n = 0;
+    this.w.onmessage = ({ data }) => {
+      if (data.tipo === 'download') return mostraDownload(data.p);
+      const a = this.attese.get(data.id); if (!a) return;
+      this.attese.delete(data.id);
+      data.ok ? a.ok(data.out) : a.ko(new Error(data.errore));
+    };
+    this.w.onerror = (e) => { e.preventDefault(); for (const a of this.attese.values()) a.ko(new Error(e.message || 'Errore nel worker')); this.attese.clear(); };
+  }
+  chiama(msg, transfer = []) {
+    const id = ++this.n;
+    return new Promise((ok, ko) => { this.attese.set(id, { ok, ko }); this.w.postMessage({ ...msg, id }, transfer); });
+  }
+  termina() { this.w.terminate(); }
+}
+
+const scaricati = new Map();
+let ultimoLogDownload = 0;
+function mostraDownload(p) {
+  if (p.status === 'progress' && p.total) {
+    scaricati.set(p.file, [p.loaded, p.total]);
+    let l = 0, t = 0; for (const [a, b] of scaricati.values()) { l += a; t += b; }
+    if (Date.now() - ultimoLogDownload > 400) {
+      ultimoLogDownload = Date.now();
+      imposta(`Download modelli: ${(l / 1e6).toFixed(0)} / ${(t / 1e6).toFixed(0)} MB`, l / t);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Hardware
+// ---------------------------------------------------------------------------
+let webgpu = null; // { f16: bool } se disponibile
+async function rilevaHardware() {
+  try {
+    if (navigator.gpu) {
+      const ad = await navigator.gpu.requestAdapter();
+      if (ad) webgpu = { f16: ad.features.has('shader-f16') };
+    }
+  } catch { webgpu = null; }
+  const core = navigator.hardwareConcurrency || 2;
+  $('infoHw').textContent = webgpu
+    ? `Accelerazione grafica (WebGPU) disponibile: trascrizione rapida.`
+    : `WebGPU non disponibile: elaborazione sul processore (${core} core). Per 1 ora di audio stimare 1–3 ore con la qualità «Bilanciata».`;
+}
+
+function configurazioneModello(chiave) {
+  const id = MODELLI[chiave].id;
+  if (webgpu) {
+    const enc = chiave === 'preciso' ? (webgpu.f16 ? 'fp16' : 'q4') : 'fp32';
+    return { modello: id, device: 'webgpu', dtype: { encoder_model: enc, decoder_model_merged: 'q4' }, workers: 1 };
+  }
+  const core = navigator.hardwareConcurrency || 2;
+  const workers = Math.max(1, Math.min(chiave === 'preciso' ? 2 : 4, Math.floor(core / 2)));
+  return { modello: id, device: 'wasm', dtype: 'q8', workers };
+}
+
+// ---------------------------------------------------------------------------
+// Audio
+// ---------------------------------------------------------------------------
+async function decodifica(file) {
+  const buf = await file.arrayBuffer();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SR });
+  try {
+    const a = await ctx.decodeAudioData(buf);
+    if (a.numberOfChannels === 1) return a.getChannelData(0).slice();
+    const out = new Float32Array(a.length);
+    for (let c = 0; c < a.numberOfChannels; c++) { const d = a.getChannelData(c); for (let i = 0; i < d.length; i++) out[i] += d[i] / a.numberOfChannels; }
+    return out;
+  } finally { ctx.close(); }
+}
+
+/** Divide l'audio in blocchi ≤ 29 s tagliando nei punti più silenziosi (per non spezzare le parole). */
+function blocchi(pcm) {
+  const hop = SR * 0.05, win = SR * 0.2;
+  const nF = Math.floor((pcm.length - win) / hop) + 1;
+  const en = new Float32Array(Math.max(nF, 1));
+  for (let f = 0; f < nF; f++) { let s = 0; const o = f * hop; for (let i = 0; i < win; i++) s += pcm[o + i] * pcm[o + i]; en[f] = s / win; }
+  const out = []; let pos = 0; const MIN = 18 * SR, MAX = 29 * SR;
+  while (pos < pcm.length) {
+    if (pcm.length - pos <= MAX) { out.push([pos, pcm.length]); break; }
+    const f0 = Math.ceil((pos + MIN) / hop), f1 = Math.floor((pos + MAX - win) / hop);
+    let best = f1, bv = Infinity;
+    for (let f = f0; f <= f1; f++) if (en[f] < bv) { bv = en[f]; best = f; }
+    const taglio = Math.round(best * hop + win / 2);
+    out.push([pos, taglio]); pos = taglio;
+  }
+  return out;
+}
+const rms = (a) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * a[i]; return Math.sqrt(s / Math.max(a.length, 1)); };
+
+// ---------------------------------------------------------------------------
+// Interfaccia di stato
+// ---------------------------------------------------------------------------
+function imposta(testo, frazione) {
+  $('stato').classList.remove('nascosto');
+  $('statoTesto').textContent = testo;
+  if (frazione != null) $('barra').style.width = `${Math.round(frazione * 100)}%`;
+}
+function log(msg, errore = false) {
+  const d = document.createElement('div'); d.textContent = `${new Date().toLocaleTimeString()}  ${msg}`;
+  if (errore) d.className = 'errore';
+  $('log').appendChild(d); $('log').scrollTop = 1e9;
+}
+
+// ---------------------------------------------------------------------------
+// Trascrizione
+// ---------------------------------------------------------------------------
+async function avvia() {
+  if (!fileAudio) return;
+  interrotto = false;
+  $('btnAvvia').disabled = true; $('btnStop').disabled = false;
+  $('log').textContent = '';
+  const chiave = $('modello').value;
+  const conf = configurazioneModello(chiave);
+  try {
+    imposta('Decodifica audio…', 0);
+    audioPCM = audioPCM || await decodifica(fileAudio);
+    stato = { ...nuovoStato(), file: fileAudio.name, durata: audioPCM.length / SR, modello: conf.modello };
+    log(`Audio: ${hms(stato.durata)} – modello ${conf.modello} su ${conf.device === 'webgpu' ? 'GPU (WebGPU)' : `processore, ${conf.workers} processi paralleli`}`);
+    mostraSezioni(); disegnaTrascrizione(); disegnaNomi();
+
+    // carica il modello: prima un worker (scarica), poi gli altri (dalla cache)
+    chiudiPool();
+    pool = [];
+    for (let i = 0; i < conf.workers; i++) {
+      const w = new Lavoratore(); pool.push(w);
+      imposta(i === 0 ? 'Caricamento modello di trascrizione…' : `Avvio processo ${i + 1}/${conf.workers}…`, 0);
+      try {
+        await w.chiama({ tipo: 'carica-asr', modello: conf.modello, device: conf.device, dtype: conf.dtype });
+      } catch (e) {
+        if (conf.device === 'webgpu' && i === 0) {
+          log(`WebGPU non utilizzabile (${e.message}); passo al processore.`, true);
+          webgpu = null; chiudiPool(); $('btnAvvia').disabled = false; return avvia();
+        }
+        if (i === 0) throw e;
+        log(`Processo ${i + 1} non avviato: ${e.message}`, true); w.termina(); pool.pop(); break;
+      }
+      if (interrotto) throw new Error('Interrotto');
+    }
+
+    const bl = blocchi(audioPCM);
+    const risultati = new Array(bl.length);
+    let prossimo = 0, fatti = 0, secFatti = 0; const t0 = performance.now();
+    const esegui = async (w) => {
+      while (!interrotto && prossimo < bl.length) {
+        const k = prossimo++; const [a, b] = bl[k];
+        const pezzo = audioPCM.slice(a, b);
+        let segs = [];
+        if (rms(pezzo) > 0.003) {
+          const out = await w.chiama({ tipo: 'asr', audio: pezzo }, [pezzo.buffer]);
+          segs = convertiChunk(out, a / SR, (b - a) / SR);
+        }
+        risultati[k] = segs; fatti++; secFatti += (b - a) / SR;
+        aggiornaParziale(risultati);
+        const vel = secFatti / ((performance.now() - t0) / 1000);
+        const resto = (stato.durata - secFatti) / Math.max(vel, 1e-3);
+        imposta(`Trascrizione: ${hms(secFatti)} di ${hms(stato.durata)} – fine stimata tra ${hms(resto)} (${vel.toFixed(1)}× tempo reale)`, secFatti / stato.durata);
+      }
+    };
+    await Promise.all(pool.map(esegui));
+    stato.segmenti = pulisci(risultati.flat().filter(Boolean));
+    log(`Trascrizione completata: ${stato.segmenti.length} segmenti in ${hms((performance.now() - t0) / 1000)}.`);
+    if (interrotto) throw new Error('Interrotto');
+
+    if ($('diar').value === '1' && stato.segmenti.length > 1) await riconosciInterlocutori();
+    else { stato.nomi = ['Interlocutore 1']; stato.segmenti.forEach(s => s.spk = 0); }
+    imposta('Completato. Verifica interlocutori e testo, poi passa alle Conclusioni.', 1);
+  } catch (e) {
+    log(e.message === 'Interrotto' ? 'Interrotto dall\'utente: è conservata la parte già trascritta.' : `Errore: ${e.message}`, e.message !== 'Interrotto');
+    if (!stato.segmenti.length) stato.segmenti = risultatiParziali;
+    if (!stato.nomi.length) { stato.nomi = ['Interlocutore 1']; stato.segmenti.forEach(s => s.spk = s.spk ?? 0); }
+  } finally {
+    chiudiPool();
+    $('btnAvvia').disabled = false; $('btnStop').disabled = true;
+    disegnaNomi(); disegnaTrascrizione(); salvaLocale();
+  }
+}
+
+function convertiChunk(out, offset, durata) {
+  const segs = [];
+  for (const c of out.chunks.length ? out.chunks : [{ timestamp: [0, durata], text: out.text }]) {
+    const testo = (c.text || '').trim();
+    if (!testo || ALLUCINAZIONI.test(testo)) continue;
+    let [a, b] = c.timestamp || [0, durata];
+    a = a ?? 0; b = b ?? durata; if (b <= a) b = Math.min(durata, a + 1);
+    segs.push({ inizio: offset + a, fine: offset + Math.min(b, durata), testo, spk: null });
+  }
+  return segs;
+}
+/** Elimina le ripetizioni in loop tipiche di Whisper. */
+function pulisci(segs) {
+  const out = [];
+  for (const s of segs) {
+    const n = out.length;
+    if (n >= 2 && out[n - 1].testo === s.testo && out[n - 2].testo === s.testo) continue;
+    out.push(s);
+  }
+  return out;
+}
+let risultatiParziali = [];
+let ultimoDisegno = 0;
+function aggiornaParziale(risultati) {
+  risultatiParziali = [];
+  for (const r of risultati) { if (!r) break; risultatiParziali.push(...r); }
+  if (Date.now() - ultimoDisegno > 1500) {
+    ultimoDisegno = Date.now();
+    stato.segmenti = risultatiParziali.slice();
+    stato.segmenti.forEach(s => s.spk = s.spk ?? null);
+    disegnaTrascrizione();
+  }
+}
+function chiudiPool() { pool.forEach(w => w.termina()); pool = []; }
+
+// ---------------------------------------------------------------------------
+// Riconoscimento interlocutori: impronta vocale per segmento + clustering
+// ---------------------------------------------------------------------------
+let impronte = null; // Float32Array[] allineato a stato.segmenti
+
+async function riconosciInterlocutori() {
+  imposta('Caricamento modello di riconoscimento voci…', 0);
+  const n = Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
+  const ws = [];
+  for (let i = 0; i < n; i++) {
+    const w = new Lavoratore(); ws.push(w); pool.push(w);
+    await w.chiama({ tipo: 'carica-voce', modello: MODELLO_VOCE });
+  }
+  const segs = stato.segmenti; impronte = new Array(segs.length);
+  let k = 0, fatti = 0;
+  const esegui = async (w) => {
+    while (!interrotto && k < segs.length) {
+      const i = k++; const s = segs[i];
+      const finestra = estraiFinestra(s.inizio, s.fine);
+      impronte[i] = await w.chiama({ tipo: 'voce', audio: finestra }, [finestra.buffer]);
+      fatti++;
+      if (fatti % 5 === 0) imposta(`Riconoscimento voci: ${fatti}/${segs.length} segmenti`, fatti / segs.length);
+    }
+  };
+  await Promise.all(ws.map(esegui));
+  if (interrotto) throw new Error('Interrotto');
+  assegnaInterlocutori(+$('numInt').value);
+  $('boxRicalcola').classList.remove('nascosto');
+}
+
+function estraiFinestra(a, b) {
+  const MINIMO = 1.5, MASSIMO = 8;
+  let c = (a + b) / 2, d = Math.min(Math.max(b - a, MINIMO), MASSIMO);
+  let i0 = Math.max(0, Math.round((c - d / 2) * SR)), i1 = Math.min(audioPCM.length, Math.round((c + d / 2) * SR));
+  return audioPCM.slice(i0, Math.max(i1, i0 + SR / 2));
+}
+
+function assegnaInterlocutori(numero) {
+  const segs = stato.segmenti;
+  const idx = segs.map((s, i) => i).filter(i => impronte[i]);
+  if (!idx.length) return;
+  // normalizzazione: sottrae la media dell'intera riunione, poi norma unitaria
+  const D = impronte[idx[0]].length, media = new Float32Array(D);
+  for (const i of idx) for (let d = 0; d < D; d++) media[d] += impronte[i][d] / idx.length;
+  const V = idx.map(i => { const v = impronte[i].map((x, d) => x - media[d]); const n = Math.hypot(...v) || 1; return v.map(x => x / n); });
+  const affidabili = idx.map((i, j) => j).filter(j => segs[idx[j]].fine - segs[idx[j]].inizio >= 1.2);
+  const base = affidabili.length >= 2 ? affidabili : idx.map((_, j) => j);
+  const etichette = agglomerativo(base.map(j => V[j]), numero);
+
+  // centroidi e accorpamento dei gruppi minuscoli (solo in modalità automatica)
+  let k = Math.max(...etichette) + 1;
+  const durata = new Array(k).fill(0);
+  base.forEach((j, t) => durata[etichette[t]] += segs[idx[j]].fine - segs[idx[j]].inizio);
+  const centroidi = () => {
+    const c = Array.from({ length: k }, () => new Float32Array(D));
+    base.forEach((j, t) => { const v = V[j]; for (let d = 0; d < D; d++) c[etichette[t]][d] += v[d]; });
+    return c.map(v => { const n = Math.hypot(...v) || 1; return v.map(x => x / n); });
+  };
+  let C = centroidi();
+  if (!numero) {
+    const tot = durata.reduce((a, b) => a + b, 0);
+    const piccoli = durata.map((d, c) => d < Math.min(15, 0.03 * tot) ? c : -1).filter(c => c >= 0);
+    const grandi = durata.map((d, c) => c).filter(c => !piccoli.includes(c));
+    if (grandi.length) for (let t = 0; t < etichette.length; t++) if (piccoli.includes(etichette[t]))
+      etichette[t] = grandi.reduce((m, c) => dot(V[base[t]], C[c]) > dot(V[base[t]], C[m]) ? c : m, grandi[0]);
+  }
+  // rinumera per ordine di prima apparizione
+  const assegn = new Map(); base.forEach((j, t) => assegn.set(idx[j], etichette[t]));
+  k = Math.max(...etichette) + 1; C = centroidi();
+  for (let j = 0; j < idx.length; j++) if (!assegn.has(idx[j]))
+    assegn.set(idx[j], C.reduce((m, c, ci) => dot(V[j], c) > dot(V[j], C[m]) ? ci : m, 0));
+  const ordine = new Map(); let prec = 0;
+  segs.forEach((s, i) => {
+    const e = assegn.has(i) ? assegn.get(i) : prec; prec = e;
+    if (!ordine.has(e)) ordine.set(e, ordine.size);
+    s.spk = ordine.get(e);
+  });
+  // frammento brevissimo tra due interventi della stessa persona: probabile errore
+  for (let i = 1; i < segs.length - 1; i++)
+    if (segs[i - 1].spk === segs[i + 1].spk && segs[i].spk !== segs[i - 1].spk && segs[i].fine - segs[i].inizio < 1.5) segs[i].spk = segs[i - 1].spk;
+  const vecchi = stato.nomi;
+  stato.nomi = Array.from({ length: ordine.size }, (_, i) => vecchi[i] && !/^Interlocutore \d+$/.test(vecchi[i]) ? vecchi[i] : `Interlocutore ${i + 1}`);
+  log(`Interlocutori individuati: ${ordine.size}.`);
+}
+const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+
+/** Clustering gerarchico a legame medio (similarità coseno).
+ *  numero > 0: taglia l'albero a quel numero di gruppi; 0: sceglie il numero con l'indice di silhouette. */
+function agglomerativo(V, numero) {
+  const N = V.length;
+  if (N <= 2) return V.map((_, i) => (numero === 1 ? 0 : i));
+  const S0 = new Float32Array(N * N);
+  for (let i = 0; i < N; i++) { S0[i * N + i] = 1; for (let j = i + 1; j < N; j++) S0[i * N + j] = S0[j * N + i] = dot(V[i], V[j]); }
+  const S = S0.slice();
+  const attivo = new Uint8Array(N).fill(1), dim = new Float64Array(N).fill(1);
+  const best = new Int32Array(N), bestV = new Float64Array(N), fusioni = [];
+  const ricalcola = (i) => { let b = -1, bv = -Infinity; for (let j = 0; j < N; j++) if (j !== i && attivo[j] && S[i * N + j] > bv) { bv = S[i * N + j]; b = j; } best[i] = b; bestV[i] = bv; };
+  for (let i = 0; i < N; i++) ricalcola(i);
+  for (let g = N; g > 1; g--) {
+    let a = -1, av = -Infinity;
+    for (let i = 0; i < N; i++) if (attivo[i] && bestV[i] > av) { av = bestV[i]; a = i; }
+    const b = best[a];
+    for (let k = 0; k < N; k++) if (attivo[k] && k !== a && k !== b) {
+      const v = (dim[a] * S[a * N + k] + dim[b] * S[b * N + k]) / (dim[a] + dim[b]);
+      S[a * N + k] = S[k * N + a] = v;
+    }
+    dim[a] += dim[b]; attivo[b] = 0; fusioni.push([a, b]);
+    ricalcola(a);
+    for (let k = 0; k < N; k++) if (attivo[k] && k !== a) {
+      if (best[k] === a || best[k] === b) ricalcola(k);
+      else if (S[k * N + a] > bestV[k]) { bestV[k] = S[k * N + a]; best[k] = a; }
+    }
+  }
+  const taglia = (k) => {
+    const padre = Int32Array.from({ length: N }, (_, i) => i);
+    for (let m = 0; m < N - k; m++) padre[fusioni[m][1]] = fusioni[m][0];
+    const radice = (i) => { while (padre[i] !== i) i = padre[i]; return i; };
+    const mappa = new Map();
+    return Array.from({ length: N }, (_, i) => { const r = radice(i); if (!mappa.has(r)) mappa.set(r, mappa.size); return mappa.get(r); });
+  };
+  if (numero) return taglia(Math.min(numero, N));
+  // silhouette con distanza coseno: valuta 2..8 gruppi e tiene il migliore
+  const silhouette = (lab, k) => {
+    const cont = new Array(k).fill(0); lab.forEach(l => cont[l]++);
+    let tot = 0;
+    for (let i = 0; i < N; i++) {
+      const somma = new Float64Array(k);
+      for (let j = 0; j < N; j++) if (j !== i) somma[lab[j]] += 1 - S0[i * N + j];
+      if (cont[lab[i]] < 2) continue;
+      const aI = somma[lab[i]] / (cont[lab[i]] - 1);
+      let bI = Infinity; for (let c = 0; c < k; c++) if (c !== lab[i] && cont[c]) bI = Math.min(bI, somma[c] / cont[c]);
+      tot += (bI - aI) / Math.max(aI, bI);
+    }
+    return tot / N;
+  };
+  const punteggi = [];
+  for (let k = 2; k <= Math.min(8, N - 1); k++) {
+    const lab = taglia(k), sc = silhouette(lab, k);
+    console.debug(`silhouette k=${k}: ${sc.toFixed(3)}`);
+    punteggi.push({ lab, sc });
+  }
+  const sMax = Math.max(...punteggi.map(p => p.sc));
+  if (sMax < 0.05) return taglia(1);
+  // parsimonia: il numero più piccolo con punteggio quasi pari al migliore
+  return punteggi.find(p => p.sc >= sMax - 0.03).lab;
+}
+
+// ---------------------------------------------------------------------------
+// Disegno sezioni
+// ---------------------------------------------------------------------------
+function mostraSezioni() { ['secNomi', 'secTrascr', 'secConcl', 'secEsporta', 'lettore'].forEach(id => $(id).classList.remove('nascosto')); }
+
+function disegnaNomi() {
+  const t = $('tabNomi'); t.innerHTML = '';
+  const conteggio = stato.nomi.map((_, i) => stato.segmenti.filter(s => s.spk === i).reduce((a, s) => a + s.fine - s.inizio, 0));
+  stato.nomi.forEach((n, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td style="width:40px"><span class="pallino" style="background:${COLORI[i % COLORI.length]}"></span></td>
+      <td><input type="text" value="${esc(n)}" aria-label="Nome interlocutore ${i + 1}"></td>
+      <td class="small muted" style="width:150px">parla per ${hms(conteggio[i])}</td>`;
+    tr.querySelector('input').addEventListener('input', (e) => { stato.nomi[i] = e.target.value || `Interlocutore ${i + 1}`; aggiornaSelect(); salvaLocale(); });
+    t.appendChild(tr);
+  });
+}
+function opzioniInterlocutori(sel) {
+  return stato.nomi.map((n, i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${esc(n)}</option>`).join('') + (sel == null ? '<option value="" selected>—</option>' : '');
+}
+function aggiornaSelect() { document.querySelectorAll('#trascrizione select').forEach(s => { const v = s.value; s.innerHTML = opzioniInterlocutori(v === '' ? null : +v); }); }
+
+function disegnaTrascrizione() {
+  const box = $('trascrizione'); box.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  stato.segmenti.forEach((s, i) => {
+    const r = document.createElement('div');
+    r.className = 'riga' + (i > 0 && stato.segmenti[i - 1].spk === s.spk && s.spk != null ? ' continua' : '');
+    r.innerHTML = `<div><button class="ts" title="Ascolta da qui">${hms(s.inizio)}</button></div>
+      <div><select aria-label="Interlocutore">${opzioniInterlocutori(s.spk)}</select></div>
+      <div class="testo" contenteditable="true" spellcheck="true"></div>`;
+    r.querySelector('.testo').textContent = s.testo;
+    if (s.spk != null) r.style.borderLeft = `4px solid ${COLORI[s.spk % COLORI.length]}`;
+    r.querySelector('.ts').onclick = () => ascolta(s.inizio);
+    r.querySelector('select').onchange = (e) => { s.spk = e.target.value === '' ? null : +e.target.value; disegnaTrascrizione(); disegnaNomi(); salvaLocale(); };
+    r.querySelector('.testo').addEventListener('input', (e) => { s.testo = e.target.textContent; salvaLocale(); });
+    frag.appendChild(r);
+  });
+  box.appendChild(frag);
+}
+function ascolta(t) {
+  const a = $('audio');
+  if (!a.src) { log('Per ascoltare, seleziona il file audio originale al punto 1.'); return; }
+  a.currentTime = Math.max(0, t - 0.3); a.play();
+}
+
+// ---------------------------------------------------------------------------
+// Conclusioni (richiesta per Claude)
+// ---------------------------------------------------------------------------
+function interventi() {
+  const out = [];
+  for (const s of stato.segmenti) {
+    const nome = s.spk == null ? 'N.D.' : stato.nomi[s.spk];
+    const u = out[out.length - 1];
+    if (u && u.nome === nome && s.inizio - u.fine < 3) { u.testo += ' ' + s.testo.trim(); u.fine = s.fine; }
+    else out.push({ nome, inizio: s.inizio, fine: s.fine, testo: s.testo.trim() });
+  }
+  return out;
+}
+function testoTrascrizione() { return interventi().map(i => `[${hms(i.inizio)}] ${i.nome}: ${i.testo}`).join('\n'); }
+
+function richiestaClaude() {
+  const ctx = $('contesto').value.trim();
+  return `Sei il segretario verbalizzante di una riunione aziendale (trasporto pubblico, sicurezza ferroviaria).
+Ti fornisco la trascrizione automatica della riunione. Può contenere errori di riconoscimento vocale e di attribuzione degli interlocutori.
+${ctx ? `Contesto: ${ctx}\n` : ''}
+Redigi il capitolo "Conclusioni" del verbale in italiano, con registro formale, SENZA aggiungere informazioni non presenti nella trascrizione. Usa esattamente questa struttura in Markdown:
+
+## Sintesi
+(un paragrafo)
+
+## Argomenti trattati
+1. **Titolo argomento** – sintesi fedele della discussione
+
+## Decisioni prese
+1. Solo le decisioni effettivamente prese (non proposte od opinioni), con l'orario di riferimento tra parentesi
+
+## Azioni
+| # | Azione | Responsabile | Scadenza |
+|---|---|---|---|
+(responsabile e scadenza solo se dichiarati, altrimenti "n.d.")
+
+## Punti aperti
+- punti rimasti aperti o rinviati
+
+## Note sugli interlocutori
+- per ogni interlocutore indicato come "Interlocutore N", se dal testo emerge il nome o il ruolo (es. viene chiamato per nome), indicalo con l'indizio; altrimenti scrivi "non identificabile".
+
+<trascrizione>
+${testoTrascrizione()}
+</trascrizione>`;
+}
+
+// ---------------------------------------------------------------------------
+// Esportazione
+// ---------------------------------------------------------------------------
+function mdHtml(md) {
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^\w])_(.+?)_(?=[^\w]|$)/g, '$1<i>$2</i>');
+  const righe = md.replace(/\r/g, '').split('\n'); let html = '', lista = null, tabella = null;
+  const chiudi = () => { if (lista) { html += `</${lista}>`; lista = null; } if (tabella) { html += '</table>'; tabella = null; } };
+  for (const r of righe) {
+    const t = r.trim();
+    if (/^\|.*\|$/.test(t)) {
+      if (/^\|[\s:|-]+\|$/.test(t)) continue;
+      if (!tabella) { chiudi(); html += '<table class="tab">'; tabella = 'th'; } else tabella = 'td';
+      html += '<tr>' + t.slice(1, -1).split('|').map(c => `<${tabella}>${inline(c.trim())}</${tabella}>`).join('') + '</tr>';
+      continue;
+    }
+    let m;
+    if ((m = t.match(/^(#{1,4})\s+(.*)/))) { chiudi(); const l = Math.min(m[1].length + 1, 4); html += `<h${l}>${inline(m[2])}</h${l}>`; }
+    else if ((m = t.match(/^[-*•]\s+(.*)/))) { if (lista !== 'ul') { chiudi(); html += '<ul>'; lista = 'ul'; } html += `<li>${inline(m[1])}</li>`; }
+    else if ((m = t.match(/^\d+[.)]\s+(.*)/))) { if (lista !== 'ol') { chiudi(); html += '<ol>'; lista = 'ol'; } html += `<li>${inline(m[1])}</li>`; }
+    else if (!t) chiudi();
+    else { chiudi(); html += `<p>${inline(t)}</p>`; }
+  }
+  chiudi(); return html;
+}
+
+function htmlVerbale() {
+  const titolo = $('titolo').value.trim() || 'Verbale di riunione';
+  const int = interventi();
+  const usati = [...new Set(int.map(i => i.nome))];
+  const conc = $('conclusioni').value.trim();
+  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="utf-8"><title>${esc(titolo)}</title>
+<style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#000}h1{font-size:18pt;color:#0b3d6e}h2{font-size:14pt;color:#0b3d6e;margin-top:18pt}h3{font-size:12pt;color:#0b3d6e}
+.avv{font-size:9pt;color:#666;font-style:italic}.ts{font-size:9pt;color:#777}table.tab{border-collapse:collapse;margin:6pt 0}table.tab td,table.tab th{border:1px solid #999;padding:3pt 6pt;font-size:10pt;vertical-align:top}table.tab th{background:#e8eef5;text-align:left}p.int{margin:0 0 6pt}</style></head>
+<body>
+<h1>${esc(titolo)}</h1>
+<p class="avv">Documento generato automaticamente da registrazione audio. Trascrizione, attribuzione degli interventi e conclusioni possono contenere errori: il verbale va verificato e approvato dai partecipanti.</p>
+<table class="tab">
+<tr><th>File audio</th><td>${esc(stato.file)}</td></tr>
+<tr><th>Durata</th><td>${hms(stato.durata)}</td></tr>
+<tr><th>Data elaborazione</th><td>${new Date().toLocaleString('it-IT')}</td></tr>
+<tr><th>Modello di trascrizione</th><td>${esc(stato.modello)}</td></tr>
+<tr><th>Interlocutori</th><td>${usati.map(esc).join(', ')}</td></tr>
+</table>
+<h2>Trascrizione</h2>
+${int.map(i => `<p class="int"><span class="ts">[${hms(i.inizio)}]</span> <b>${esc(i.nome)}:</b> ${esc(i.testo)}</p>`).join('\n')}
+<h2>Conclusioni</h2>
+${conc ? mdHtml(conc) : '<p><i>Da redigere.</i></p>'}
+</body></html>`;
+}
+function scarica(nome, contenuto, tipo) {
+  const url = URL.createObjectURL(new Blob([contenuto], { type: tipo }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: nome });
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+const nomeBase = () => (stato.file || 'riunione').replace(/\.[^.]+$/, '');
+
+// ---------------------------------------------------------------------------
+// Salvataggio
+// ---------------------------------------------------------------------------
+const CHIAVE = 'verbalizzatore.lavoro.v1';
+let timerSalva = null;
+function raccogli() { stato.titolo = $('titolo').value; stato.contesto = $('contesto').value; stato.conclusioni = $('conclusioni').value; return stato; }
+function salvaLocale() {
+  clearTimeout(timerSalva);
+  timerSalva = setTimeout(() => { try { localStorage.setItem(CHIAVE, JSON.stringify(raccogli())); } catch { /* memoria browser non disponibile */ } }, 800);
+}
+function caricaStato(s) {
+  stato = { ...nuovoStato(), ...s };
+  $('titolo').value = stato.titolo || ''; $('contesto').value = stato.contesto || ''; $('conclusioni').value = stato.conclusioni || '';
+  impronte = null; $('boxRicalcola').classList.add('nascosto');
+  mostraSezioni(); disegnaNomi(); disegnaTrascrizione();
+  if (!fileAudio) log(`Progetto «${stato.file}» caricato. Per ascoltare i passaggi seleziona il file audio originale.`);
+}
+
+// ---------------------------------------------------------------------------
+// Eventi
+// ---------------------------------------------------------------------------
+for (let n = 2; n <= 10; n++) { $('numInt').add(new Option(String(n), n)); }
+$('numInt2').innerHTML = '<option value="0">automatico</option>' + Array.from({ length: 9 }, (_, i) => `<option value="${i + 2}">${i + 2} interlocutori</option>`).join('');
+
+$('file').onchange = (e) => {
+  fileAudio = e.target.files[0] || null; audioPCM = null;
+  $('btnAvvia').disabled = !fileAudio;
+  if (fileAudio) { $('audio').src = URL.createObjectURL(fileAudio); $('lettore').classList.remove('nascosto'); }
+};
+$('btnAvvia').onclick = () => {
+  if (stato.segmenti.length && !confirm('Avviare una nuova trascrizione? Quella attuale verrà sostituita (salvala prima, se serve).')) return;
+  avvia();
+};
+$('btnStop').onclick = () => { interrotto = true; $('btnStop').disabled = true; imposta('Interruzione in corso…'); };
+$('btnRicalcola').onclick = () => {
+  if (!impronte) return;
+  assegnaInterlocutori(+$('numInt2').value);
+  disegnaNomi(); disegnaTrascrizione(); salvaLocale();
+};
+$('btnAggInt').onclick = () => { stato.nomi.push(`Interlocutore ${stato.nomi.length + 1}`); disegnaNomi(); aggiornaSelect(); salvaLocale(); };
+$('btnCopiaPrompt').onclick = async () => {
+  const testo = richiestaClaude();
+  try { await navigator.clipboard.writeText(testo); }
+  catch { const t = Object.assign(document.createElement('textarea'), { value: testo }); document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+  $('copiato').textContent = `Copiato (${Math.round(testo.length / 1000)} mila caratteri). Ora incollalo su claude.ai.`;
+};
+['titolo', 'contesto', 'conclusioni'].forEach(id => $(id).addEventListener('input', salvaLocale));
+$('btnDoc').onclick = () => scarica(`${nomeBase()}_verbale.doc`, '﻿' + htmlVerbale(), 'application/msword');
+$('btnTxt').onclick = () => scarica(`${nomeBase()}_verbale.txt`,
+  `${$('titolo').value || 'Verbale di riunione'}\n\nTRASCRIZIONE\n\n${testoTrascrizione()}\n\nCONCLUSIONI\n\n${$('conclusioni').value}\n`, 'text/plain;charset=utf-8');
+$('btnSalva').onclick = () => scarica(`${nomeBase()}.progetto.json`, JSON.stringify(raccogli(), null, 1), 'application/json');
+$('btnStampa').onclick = () => {
+  const f = Object.assign(document.createElement('iframe'), { style: 'position:fixed;width:0;height:0;border:0' });
+  document.body.appendChild(f); f.contentDocument.open(); f.contentDocument.write(htmlVerbale()); f.contentDocument.close();
+  setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 1000); }, 300);
+};
+$('btnApri').onclick = () => $('fileProgetto').click();
+$('fileProgetto').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { caricaStato(JSON.parse(await f.text())); } catch (err) { alert('File di progetto non valido: ' + err.message); }
+};
+$('btnRipristina').onclick = () => { try { caricaStato(JSON.parse(localStorage.getItem(CHIAVE))); } catch {} $('ripristino').classList.add('nascosto'); };
+$('btnScarta').onclick = () => { try { localStorage.removeItem(CHIAVE); } catch {} $('ripristino').classList.add('nascosto'); };
+window.addEventListener('beforeunload', (e) => { if (pool.length) { e.preventDefault(); e.returnValue = ''; } });
+
+try { const s = JSON.parse(localStorage.getItem(CHIAVE) || 'null'); if (s && s.segmenti && s.segmenti.length) $('ripristino').classList.remove('nascosto'); } catch {}
+rilevaHardware();
+
+// per i test automatici
+window.__verbalizzatore = { get stato() { return stato; }, get impronte() { return impronte; }, assegnaInterlocutori, agglomerativo, blocchi, mdHtml, richiestaClaude, htmlVerbale };
+</script>
+</body>
+</html>

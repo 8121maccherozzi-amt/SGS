@@ -4,6 +4,8 @@ Da un file audio (MP3, WAV, M4A, …) produce il **verbale** in Word e Markdown:
 intestazione, tabella interlocutori, **trascrizione integrale** con orari e interlocutore,
 capitolo **Conclusioni** (sintesi, argomenti trattati, decisioni, azioni, punti aperti).
 
+> **PC aziendale senza permessi di installazione?** Usa la versione browser: `web/verbalizzatore.html` (istruzioni in `web/LEGGIMI.md`).
+
 ## Come funziona
 
 | Fase | Strumento | Dove gira | Dati in uscita dal PC |
