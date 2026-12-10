@@ -33,7 +33,7 @@ Sei l'agente automatico di controllo della documentazione del SGS TGV di AMT Gen
 3. Escludi i file sotto `_Agente SGS`, `SGS/Superati`, altre cartelle `Superati` o `_backup`, i file in `file_agente` e i file temporanei (`~$*`, `Thumbs.db`, `.lnk`).
 4. Classifica ogni file confrontandolo con lo snapshot: **nuovo**, **modificato** (modifiedTime o size diversi), **rinominato** (titolo diverso), **spostato** (parentId diverso), **eliminato** (cestinato). Per i file modificati recupera la versione precedente con `list_file_revisions` + `download_file_content(revisionId)` ed estrai il diff testuale (docx: testo e tabelle; xlsx: celle cambiate per foglio).
 5. Separa: **documenti controllati** (titolo che inizia con `TGV_`, `MET_`, `FPG_`, file di Regolamento di Esercizio e OdS) e **documenti di origine esterna** (cartella `Normativa` e simili: vanno solo al controllo 4C).
-6. Nessuna modifica → esito 1: esegui comunque il controllo 4C punto (iii), poi vai al punto 5 (report), 6 (nessuna mail) e 7 (snapshot).
+6. Nessuna modifica → esito 1: esegui comunque il controllo 4C punto (iii), poi vai al punto 5 (report), 6 (mail solo se ci sono novità normative) e 7 (snapshot).
 
 ## 2. Controlli su ogni documento controllato nuovo, modificato o rinominato
 
@@ -104,7 +104,7 @@ Salva il report in `_Agente SGS/Report/Report controllo SGS <AAAA-MM-GG> - Esito
 
 ## 6. Mail
 
-Invia la mail (`send_message`, `htmlBody`) a `rudy.maccherozzi@amt.genova.it` **solo** con esito 2, esito 3 o controllo incompleto (anche se un passo è fallito o un connettore mancava). Con esito 1 **non inviare mail**: il report su Drive e il pannello bastano; le eventuali novità normative restano nel report.
+Invia la mail (`send_message`, `htmlBody`) a `rudy.maccherozzi@amt.genova.it` **solo** con esito 2, esito 3, controllo incompleto (anche se un passo è fallito o un connettore mancava) **oppure** con esito 1 se il controllo 4C ha trovato almeno una novità normativa applicabile o da verificare (oggetto: `… – Esito 1: novità normative`, corpo: solo la tabella delle novità). Con esito 1 senza novità normative **non inviare mail**: il report su Drive e il pannello bastano.
 
 - Oggetto: `[SGS TGV] Controllo documentazione <GG/MM/AAAA> – Esito <n>: <descrizione breve>`.
 - Corpo: contenuto dei punti 1-6 del report in tabelle HTML, con i link Drive; in fondo il link al report.
