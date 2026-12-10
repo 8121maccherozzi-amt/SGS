@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agente SGS</title>
+<meta name="claude:search" content="Pannello di controllo di un agente automatico che ogni mattina verifica la documentazione di un Sistema di Gestione della Sicurezza su Google Drive. Mostra lo stato dell'attività pianificata, una linea a fermate con l'esito di ogni giorno, l'ultimo report e l'archivio, con comandi per eseguire subito il controllo, sospenderlo, cambiare orario e modificare le istruzioni. Ricorda lo schema di una linea metropolitana.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a control room panel for one person, calm and exact
+   IDEA a metro line diagram: every day is a station, coloured by the outcome of that morning's check
+   PICTURE the line of the last 30 days, stations filled by esito, today's terminus labelled
+   COLOUR white ground, black ink, metro line colours: green esito 1, blue esito 2, amber esito 3, red incompleto
+   TYPE Figtree 800 for titles and figures, Figtree 400/600 for text
+   LAYOUT title and status figures across the top, the line full width beneath, then actions + latest report in two columns; stacked on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#e9edf2);--mute:light-dark(#5b6470,#9aa4b0);--rule:light-dark(#e3e6ea,#262c35);--panel:light-dark(#f6f7f9,#161b22);--g:#00a05a;--b:#0a5cff;--a:#ffb400;--r:#e6261f;--line:light-dark(#111418,#e9edf2)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.5vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0}
+h2{font-weight:800;font-size:22px;line-height:1.2;margin:0 0 12px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end}
+.sub{color:var(--mute);margin:6px 0 0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:8px 28px}
+.fg b{display:block;font-weight:800;font-size:22px;white-space:nowrap}
+.fg span{color:var(--mute);font-size:14px}
+.fig{position:relative;min-height:150px;margin-top:20px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px;font:600 13px Figtree,sans-serif;fill:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin-top:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.cols{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:28px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:18px}
+.panel+.panel{margin-top:16px}
+button,.btn{font:600 16px Figtree,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--b);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.row+.row{margin-top:12px}
+label{font-weight:600;font-size:15px}
+input[type=time]{font:16px Figtree,sans-serif;min-height:44px;padding:0 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
+textarea{width:100%;min-height:340px;font:14px/1.5 ui-monospace,Menlo,monospace;padding:10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
+.msg{font-size:14px;margin-top:10px;min-height:1.4em}
+.msg.err{color:var(--r)}
+.links a{display:block;color:var(--b);padding:4px 0}
+.list{list-style:none;margin:0;padding:0}
+.list li{border-top:1px solid var(--rule)}
+.list button{all:unset;display:flex;gap:10px;align-items:center;width:100%;padding:10px 2px;cursor:pointer}
+.list button:focus-visible{outline:3px solid var(--b)}
+.list .d{font-weight:600;white-space:nowrap}
+.list .e{color:var(--mute);font-size:14px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.rep{font-size:15px}
+.rep h3{font-size:19px;margin:18px 0 6px}
+.rep h4{font-size:16px;margin:14px 0 4px}
+.rep table{border-collapse:collapse;width:100%;font-size:14px}
+.rep th,.rep td{border-bottom:1px solid var(--rule);padding:6px 8px;text-align:left;vertical-align:top}
+.rep th{font-weight:600}
+.scroll{overflow-x:auto}
+.rep a{color:var(--b)}
+.empty{color:var(--mute)}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.note{color:var(--mute);font-size:14px}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}.top{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:no-preference){.live{animation:pulse 2s ease-in-out infinite}}
+@keyframes pulse{50%{opacity:.35}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Agente SGS</h1>
+      <p class="sub">Controllo giornaliero della documentazione SGS TGV su Google Drive, secondo TGV_PRC_02</p>
+    </div>
+    <div class="figs" id="figs">
+      <div class="fg"><b id="fStato">…</b><span>Stato</span></div>
+      <div class="fg"><b id="fProssima">…</b><span>Prossimo controllo</span></div>
+      <div class="fg"><b id="fUltimo">…</b><span>Ultimo esito</span></div>
+    </div>
+  </div>
+  <div class="fig" id="fig"><svg id="line" role="img" aria-label="Esiti degli ultimi giorni"></svg></div>
+  <div class="legend">
+    <span><i style="background:var(--g)"></i>Esito 1 · nessuna modifica</span>
+    <span><i style="background:var(--b)"></i>Esito 2 · modifiche, nessun intervento</span>
+    <span><i style="background:var(--a)"></i>Esito 3 · modifiche con interventi dell'agente</span>
+    <span><i style="background:var(--r)"></i>Controllo incompleto</span>
+    <span><i style="border:2px solid var(--mute)"></i>Nessun report</span>
+  </div>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap cols">
+  <aside>
+    <section class="panel" aria-labelledby="hAz">
+      <h2 id="hAz">Comandi</h2>
+      <div class="row">
+        <button class="pri" id="bRun" disabled>Esegui ora</button>
+        <button id="bToggle" disabled>Sospendi</button>
+      </div>
+      <div class="row">
+        <label for="tOra">Orario giornaliero</label>
+        <input type="time" id="tOra" step="60">
+        <button id="bOra" disabled>Salva</button>
+      </div>
+      <div class="msg" id="mAz" role="status"></div>
+    </section>
+    <section class="panel" aria-labelledby="hArc">
+      <h2 id="hArc">Archivio report</h2>
+      <ul class="list" id="arc"><li class="empty" style="border:0;padding:6px 0">Caricamento…</li></ul>
+      <div class="row"><button id="bRef">Aggiorna</button></div>
+    </section>
+    <section class="panel links" aria-labelledby="hDr">
+      <h2 id="hDr">Su Drive</h2>
+      <a href="https://drive.google.com/drive/folders/1hJGXTj95nXE3X2WKWpJho00In9i6u9Ub">_Agente SGS (report e fotografie)</a>
+      <a href="https://drive.google.com/drive/folders/1yUcOh6eZA60vgdr429cQishM6t_bTH70">Superati</a>
+      <a href="https://drive.google.com/drive/folders/1unQDLa7hCwfS6smSYvZgvaOSxqyxz9zI">Cartella SGS</a>
+      <a href="https://drive.google.com/file/d/1caIjyWyuEQsjg3skNDGC91QuX51GAwJx/view">TGV_PRC_02 - Gestione della documentazione</a>
+    </section>
+  </aside>
+  <div>
+    <section class="panel" aria-labelledby="hRep">
+      <h2 id="hRep">Ultimo report</h2>
+      <div class="rep" id="rep"><p class="empty">Caricamento…</p></div>
+    </section>
+    <section class="panel">
+      <details id="dIst">
+        <summary>Istruzioni dell'agente</summary>
+        <p class="note">È il testo che l'agente esegue a ogni controllo. Le modifiche valgono dal controllo successivo.</p>
+        <textarea id="tIst" spellcheck="false" aria-label="Istruzioni dell'agente"></textarea>
+        <div class="row"><button class="pri" id="bIst" disabled>Salva istruzioni</button><button id="bIstR" disabled>Annulla modifiche</button></div>
+        <div class="msg" id="mIst" role="status"></div>
+      </details>
+    </section>
+    <p class="note">Il controllo gira in una sessione Claude Code collegata a Drive, Docs, Sheets e Gmail; questa pagina la comanda e ne mostra i risultati.</p>
+  </div>
+</div></main>
+
+<script>
+{
+const TRIG='trig_01C3d5rdfCYPnvZ7cWsPFmGj', AG='1hJGXTj95nXE3X2WKWpJho00In9i6u9Ub', RS='claude-code-remote', GD='Google Drive';
+const $=id=>document.getElementById(id);
+const COL={'1':'var(--g)','2':'var(--b)','3':'var(--a)','i':'var(--r)'};
+const TXT={'1':'Esito 1','2':'Esito 2','3':'Esito 3','i':'Incompleto'};
+const rome=(d,o)=>new Intl.DateTimeFormat('it-IT',Object.assign({timeZone:'Europe/Rome'},o)).format(d);
+const dayKey=d=>rome(d,{year:'numeric',month:'2-digit',day:'2-digit'});
+let mcp=null, trig=null, reports=[], promptOrig='';
+
+function norm(p){
+  if(p&&typeof p==='object'&&p.structuredContent)p=p.structuredContent;
+  if(p&&typeof p==='object'&&Array.isArray(p.content)&&p.content[0]&&typeof p.content[0].text==='string')p=p.content[0].text;
+  if(typeof p==='string'){try{return JSON.parse(p)}catch(e){return p}}
+  return p;
+}
+async function call(server,tool,input){const r=await mcp.callTool(server,tool,input);return norm(r&&('payload' in r)?r.payload:r)}
+function say(el,t,err){el.textContent=t;el.classList.toggle('err',!!err)}
+function errText(e){return (e&&(e.message||e.code))?String(e.message||e.code):'errore sconosciuto'}
+
+/* ---------- metro line ---------- */
+const svg=$('line');
+function draw(){
+  const W=svg.clientWidth,H=svg.clientHeight; if(!W)return;
+  const n=W<520?14:30, m=28, y=H*0.42;
+  const byDay={}; for(const r of reports){if(!byDay[r.day])byDay[r.day]=r}
+  const today=new Date(), pts=[];
+  for(let i=n-1;i>=0;i--){const d=new Date(today.getTime()-i*864e5);pts.push({d,k:dayKey(d)})}
+  const step=(W-2*m)/(n-1);
+  let s=`<line x1="${m}" y1="${y}" x2="${W-m}" y2="${y}" stroke="var(--line)" stroke-width="8" stroke-linecap="round"/>`;
+  pts.forEach((p,i)=>{
+    const x=m+i*step, r=byDay[p.k], last=i===n-1;
+    const fill=r?COL[r.esito]||'var(--mute)':'var(--bg)';
+    s+=`<circle cx="${x}" cy="${y}" r="${last?11:8}" fill="${fill}" stroke="${r?'var(--bg)':'var(--mute)'}" stroke-width="${r?3:2.5}"><title>${rome(p.d,{day:'numeric',month:'long'})}: ${r?TXT[r.esito]||'report':'nessun report'}</title></circle>`;
+    const lab=last||i===0||(n-1-i)%(n>14?5:3)===0;
+    if(lab)s+=`<text x="${x}" y="${y+34}" text-anchor="${i===0?'start':last?'end':'middle'}">${last?'oggi':rome(p.d,{day:'numeric',month:'short'})}</text>`;
+  });
+  const lr=reports[0];
+  if(lr){s+=`<text x="${W-m}" y="${y-24}" text-anchor="end">${TXT[lr.esito]||'Report'} · ${lr.dayLabel}</text>`}
+  svg.innerHTML=s;
+}
+const ro=new ResizeObserver(draw); ro.observe(svg); draw();
+
+/* ---------- trigger ---------- */
+function cronTime(c){const m=/(\d+)\s+(\d+)\s+\*\s+\*\s+\*/.exec(c||'');return m?String(m[2]).padStart(2,'0')+':'+String(m[1]).padStart(2,'0'):''}
+function findTrig(p){
+  const arr=(p&&(p.triggers||p.items||p.data))||(Array.isArray(p)?p:[]);
+  return arr.find(t=>t.id===TRIG)||arr.find(t=>/Agente SGS|Controllo giornaliero SGS/.test(t.name||''))||null;
+}
+function showTrig(){
+  if(!trig){$('fStato').textContent='Non trovato';$('fProssima').textContent='—';return}
+  $('fStato').textContent=trig.enabled?'Attivo':'Sospeso';
+  $('fProssima').textContent=trig.enabled&&trig.next_run_at?rome(new Date(trig.next_run_at),{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
+  $('bToggle').textContent=trig.enabled?'Sospendi':'Riattiva';
+  $('tOra').value=cronTime(trig.cron_expression);
+  const pr=(trig.derived_state&&trig.derived_state.prompt)||trig.prompt||'';
+  if(pr&&!$('tIst').dataset.dirty){promptOrig=pr;$('tIst').value=pr}
+  ['bRun','bToggle','bOra','bIst','bIstR'].forEach(b=>$(b).disabled=false);
+  if(trig.last_run&&trig.last_run.status&&trig.last_run.status!=='SUCCEEDED')say($('mAz'),'Ultimo avvio: '+trig.last_run.status,true);
+}
+async function loadTrig(){
+  try{trig=findTrig(await call(RS,'list_triggers',{limit:100}));showTrig()}
+  catch(e){$('fStato').textContent='Non disponibile';say($('mAz'),'Attività pianificata non leggibile: '+errText(e),true)}
+}
+$('bRun').onclick=async()=>{
+  const b=$('bRun');b.disabled=true;say($('mAz'),'Avvio in corso…');
+  try{await call(RS,'fire_trigger',{trigger_id:TRIG,text:'Avvio manuale dal pannello Agente SGS.'});say($('mAz'),'Controllo avviato. Il report compare qui al termine (di solito entro 30 minuti).')}
+  catch(e){say($('mAz'),'Avvio non riuscito: '+errText(e),true)}
+  b.disabled=false;
+};
+$('bToggle').onclick=async()=>{
+  if(!trig)return; const en=!trig.enabled;
+  try{await call(RS,'update_trigger',{trigger_id:TRIG,enabled:en});trig.enabled=en;await loadTrig();say($('mAz'),en?'Controllo giornaliero riattivato.':'Controllo giornaliero sospeso.')}
+  catch(e){say($('mAz'),'Modifica non riuscita: '+errText(e),true)}
+};
+$('bOra').onclick=async()=>{
+  const v=$('tOra').value; if(!/^\d\d:\d\d$/.test(v)){say($('mAz'),'Inserisci un orario valido.',true);return}
+  const [h,m]=v.split(':').map(Number);
+  try{await call(RS,'update_trigger',{trigger_id:TRIG,cron_expression:`CRON_TZ=Europe/Rome ${m} ${h} * * *`});await loadTrig();say($('mAz'),'Orario aggiornato: ogni giorno alle '+v+' (ora di Roma).')}
+  catch(e){say($('mAz'),'Orario non salvato: '+errText(e),true)}
+};
+$('tIst').oninput=()=>{$('tIst').dataset.dirty='1'};
+$('bIstR').onclick=()=>{$('tIst').value=promptOrig;delete $('tIst').dataset.dirty;say($('mIst'),'Modifiche annullate.')};
+$('bIst').onclick=async()=>{
+  const v=$('tIst').value.trim(); if(v.length<200){say($('mIst'),'Testo troppo corto: istruzioni non salvate.',true);return}
+  if(v===promptOrig.trim()){say($('mIst'),'Nessuna modifica da salvare.');return}
+  try{await call(RS,'update_trigger',{trigger_id:TRIG,prompt:v});delete $('tIst').dataset.dirty;promptOrig=v;say($('mIst'),'Istruzioni salvate: valgono dal prossimo controllo.')}
+  catch(e){say($('mIst'),'Istruzioni non salvate: '+errText(e),true)}
+};
+
+/* ---------- reports ---------- */
+function parseRep(f){
+  const t=f.title||'', m=/(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  let e=/Esito\s*([123])/i.exec(t); let es=e?e[1]:(/incomplet/i.test(t)?'i':'');
+  const d=m?new Date(+m[1],+m[2]-1,+m[3],12):new Date(f.modifiedTime);
+  return{id:f.id,title:t,url:f.viewUrl,esito:es,day:dayKey(d),dayLabel:rome(d,{day:'numeric',month:'long'}),date:d};
+}
+function esitoFromText(t){const m=/Esito\s*[:\-–]?\s*\**\s*([123])/i.exec(t);if(m)return m[1];return /incomplet/i.test(t.slice(0,600))?'i':''}
+function showArc(){
+  const ul=$('arc'); ul.textContent='';
+  if(!reports.length){const li=document.createElement('li');li.className='empty';li.style.border='0';li.textContent='Nessun report ancora: il primo arriva dopo il prossimo controllo.';ul.appendChild(li);return}
+  reports.slice(0,30).forEach((r,i)=>{
+    const li=document.createElement('li'),b=document.createElement('button'),dot=document.createElement('span'),d=document.createElement('span'),e=document.createElement('span');
+    dot.className='dot';dot.style.background=COL[r.esito]||'var(--mute)';
+    d.className='d';d.textContent=rome(r.date,{weekday:'short',day:'numeric',month:'short'});
+    e.className='e';e.textContent=TXT[r.esito]||'esito da leggere';
+    b.append(dot,d,e);b.onclick=()=>openRep(i);li.appendChild(b);ul.appendChild(li);
+  });
+}
+function inline(el,txt){
+  const re=/\*\*([^*]+)\*\*|\[([^\]]+)\]\((https:\/\/[^)\s]+)\)|`([^`]+)`/g; let i=0,m;
+  while((m=re.exec(txt))){el.append(txt.slice(i,m.index));
+    if(m[1]){const s=document.createElement('strong');s.textContent=m[1];el.append(s)}
+    else if(m[2]){const a=document.createElement('a');a.href=m[3];a.textContent=m[2];el.append(a)}
+    else{const c=document.createElement('code');c.textContent=m[4];el.append(c)}
+    i=re.lastIndex}
+  el.append(txt.slice(i));
+}
+function md(box,text){
+  box.textContent=''; const L=String(text).replace(/\r/g,'').split('\n'); let k=0;
+  while(k<L.length){
+    const l=L[k];
+    if(/^\s*\|/.test(l)){const rows=[];while(k<L.length&&/^\s*\|/.test(L[k]))rows.push(L[k++]);
+      const sc=document.createElement('div');sc.className='scroll';const tb=document.createElement('table');let head=true;
+      rows.forEach(r=>{if(/^\s*\|[\s:\-|]+\|\s*$/.test(r))return;const tr=document.createElement('tr');
+        r.trim().replace(/^\||\|$/g,'').split('|').forEach(c=>{const td=document.createElement(head?'th':'td');inline(td,c.trim());tr.appendChild(td)});
+        tb.appendChild(tr);head=false});
+      sc.appendChild(tb);box.appendChild(sc);continue}
+    if(/^\s*([-*]|\d+\.)\s+/.test(l)){const ol=/^\s*\d+\./.test(l);const ls=document.createElement(ol?'ol':'ul');
+      while(k<L.length&&/^\s*([-*]|\d+\.)\s+/.test(L[k])){const li=document.createElement('li');inline(li,L[k].replace(/^\s*([-*]|\d+\.)\s+/,''));ls.appendChild(li);k++}
+      box.appendChild(ls);continue}
+    const h=/^(#{1,6})\s+(.*)$/.exec(l);
+    if(h){const e=document.createElement(h[1].length<=2?'h3':'h4');inline(e,h[2]);box.appendChild(e);k++;continue}
+    if(l.trim()){const p=document.createElement('p');inline(p,l);box.appendChild(p)}
+    k++;
+  }
+}
+async function openRep(i){
+  const r=reports[i],box=$('rep'); if(!r)return;
+  box.textContent='';const p=document.createElement('p');p.className='empty';p.textContent='Lettura del report del '+r.dayLabel+'…';box.appendChild(p);
+  try{
+    const res=await call(GD,'read_file_content',{fileId:r.id});
+    const txt=(res&&(res.fileContent||res.content||res.text))||(typeof res==='string'?res:'');
+    if(!r.esito){r.esito=esitoFromText(txt);showArc();draw();$('fUltimo').textContent=TXT[reports[0].esito]||'—'}
+    md(box,txt||'Report vuoto.');
+    if(r.url&&/^https:\/\//.test(r.url)){const a=document.createElement('a');a.href=r.url;a.textContent='Apri il report su Drive';const pp=document.createElement('p');pp.appendChild(a);box.appendChild(pp)}
+  }catch(e){box.textContent='';const q=document.createElement('p');q.className='msg err';q.textContent='Report non leggibile: '+errText(e);box.appendChild(q)}
+}
+async function loadReps(){
+  try{
+    const res=await call(GD,'search_files',{query:`'${AG}' in ancestors and title contains 'Report controllo SGS' and trashed = false`,orderBy:'modifiedTime desc',pageSize:60,excludeContentSnippets:true});
+    const files=(res&&res.files)||[];
+    reports=files.filter(f=>!/folder/.test(f.mimeType||'')).map(parseRep).sort((a,b)=>b.date-a.date);
+    showArc();draw();
+    $('fUltimo').textContent=reports.length?(TXT[reports[0].esito]||'da leggere'):'Nessuno';
+    if(reports.length)openRep(0);else{const b=$('rep');b.textContent='';const p=document.createElement('p');p.className='empty';p.textContent='Ancora nessun report. Il primo controllo confronta la cartella SGS con la fotografia del 10/12/2026.';b.appendChild(p)}
+  }catch(e){$('arc').textContent='';const li=document.createElement('li');li.className='msg err';li.style.border='0';li.textContent='Drive non raggiungibile: '+errText(e);$('arc').appendChild(li);$('fUltimo').textContent='—';const b=$('rep');b.textContent='';b.appendChild(li.cloneNode(true))}
+}
+$('bRef').onclick=()=>{loadTrig();loadReps()};
+
+(async()=>{
+  mcp=window.claude&&window.claude.use?await window.claude.use('mcp'):null;
+  if(!mcp){$('fStato').textContent='Non collegato';$('fProssima').textContent='—';$('fUltimo').textContent='—';
+    say($('mAz'),'I connettori non sono disponibili in questa vista: apri la pagina su claude.ai con il tuo account.',true);
+    $('arc').textContent='';$('rep').textContent='';return}
+  loadTrig();loadReps();
+})();
+}
+</script>
+</body>
+</html>
