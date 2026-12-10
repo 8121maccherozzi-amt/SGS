@@ -33,7 +33,7 @@ Sei l'agente automatico di controllo della documentazione del SGS TGV di AMT Gen
 3. Escludi i file sotto `_Agente SGS`, `SGS/Superati`, altre cartelle `Superati` o `_backup`, i file in `file_agente` e i file temporanei (`~$*`, `Thumbs.db`, `.lnk`).
 4. Classifica ogni file confrontandolo con lo snapshot: **nuovo**, **modificato** (modifiedTime o size diversi), **rinominato** (titolo diverso), **spostato** (parentId diverso), **eliminato** (cestinato). Per i file modificati recupera la versione precedente con `list_file_revisions` + `download_file_content(revisionId)` ed estrai il diff testuale (docx: testo e tabelle; xlsx: celle cambiate per foglio).
 5. Separa: **documenti controllati** (titolo che inizia con `TGV_`, `MET_`, `FPG_`, file di Regolamento di Esercizio e OdS) e **documenti di origine esterna** (cartella `Normativa` e simili: vanno solo al controllo 4C).
-6. Nessuna modifica → esito 1: esegui comunque il controllo 4C punto (iii), poi vai al punto 5 (report), 6 (mail solo se ci sono novità normative) e 7 (snapshot).
+6. Nessuna modifica → esito 1: esegui comunque il controllo 4C punti (iii), (iv) e (v) (se aggiungi righe al Registro normative l’esito diventa 3), poi vai al punto 5 (report), 6 (mail solo se ci sono novità normative) e 7 (snapshot).
 
 ## 2. Controlli su ogni documento controllato nuovo, modificato o rinominato
 
@@ -65,7 +65,21 @@ Regole da TGV_PRC_02 (rileggi la procedura a ogni esecuzione: se è stata revisi
 Leggi tutti i documenti controllati del contenitore (regola della skill "Contenitore SGS"), almeno quelli citati dal documento modificato o che lo citano; dichiara cosa hai letto integralmente, in parte o no.
 - 4A Coerenza: contraddizioni interne al documento e con gli altri documenti (ruoli e acronimi, responsabilità, codici e titoli citati, revisioni richiamate, perimetro MET/FPG, flussi tra procedure, moduli e registri richiamati). Cita file e paragrafo.
 - 4B Hazard Log e Registro IPS: la modifica introduce, elimina o cambia barriere, cause, processi, attività o indicatori? Se sì indica EP, cause, IPS e colonne da aggiornare, seguendo le regole della skill (matrice di rischio ufficiale, codifica EP, IPS a due livelli, righe gialle, verifica della Mappatura dei processi TGV_MSGS_RGS_03). Non stimare livelli di rischio senza la matrice.
-- 4C Adempimenti normativi: (i) la modifica recepisce un atto esterno? Individualo (Registro normative TGV_MSGS_RGS_01, Adempimenti TGV_MSGS_RGS_04, cartella Normativa) e verifica che il recepimento sia completo; (ii) nuovi documenti nella cartella Normativa; (iii) ricerca web sulle novità ANSFISA (ansfisa.gov.it: decreti, linee guida, circolari, note) e MIT applicabili ai sistemi a guida vincolata pubblicate dopo T: per ognuna indica applicabilità, documenti SGS impattati, presenza nel Registro normative e negli Adempimenti. Non presentare come certo ciò che non hai riscontrato sul testo dell'atto.
+- 4C Adempimenti normativi: (i) la modifica recepisce un atto esterno? Individualo (Registro normative TGV_MSGS_RGS_01, Adempimenti TGV_MSGS_RGS_04, cartella Normativa) e verifica che il recepimento sia completo; (ii) nuovi documenti nella cartella Normativa; (iii) ricerca web degli atti pubblicati dopo T (o, se T è più vecchio di 7 giorni, negli ultimi 7 giorni) su queste fonti, nell'ordine:
+     | Fonte | Cosa cercare |
+     |---|---|
+     | ansfisa.gov.it (normativa, decreti, circolari, linee guida, note, safety alert, comunicati) | tutto ciò che riguarda TGV, metropolitane, ferrovie isolate, SGS, AdS, personale, manutenzione, CND |
+     | gazzettaufficiale.it (Serie generale) | leggi, D.Lgs., DM, DPR su trasporto pubblico locale, ferrovie, metropolitane, sicurezza sul lavoro, prevenzione incendi, cibersicurezza |
+     | mit.gov.it | decreti e circolari su trasporto rapido di massa, ferrovie isolate, USTIF |
+     | eur-lex.europa.eu ed era.europa.eu | regolamenti e decisioni su CSM, SGS, manutenzione, ECM, interoperabilità, guide ERA |
+     | MIT-DiGIFeMa (Direzione investigazioni ferroviarie e marittime) | relazioni di indagine e raccomandazioni |
+     | vigilfuoco.it | regole tecniche di prevenzione incendi per metropolitane e gallerie |
+     | acn.gov.it | atti attuativi NIS 2 (D.Lgs. 138/2024) per il settore trasporti |
+     | regione.liguria.it (BURL) e comune.genova.it | atti locali su TPL, metropolitana, Ferrovia Principe Granarolo |
+     | uni.com e ceinorme.it | nuove edizioni o ritiri di norme già presenti nel foglio «Norme UNI, EN, ISO, CEI, CEN» |
+   Per ogni atto trovato indica applicabilità (Applicabile / Non applicabile / Pertinente N.A. / Codice buona pratica / DA VERIFICARE), documenti SGS impattati, presenza nel Registro normative e negli Adempimenti. Dichiara nel report quali fonti hai consultato e quali non hai potuto consultare. Non presentare come certo ciò che non hai riscontrato sul testo dell'atto; le note ANSFISA inviate solo via PEC ad AMT non sono pubbliche: ricordalo nel report.
+   (iv) Righe proposte nel Registro normative TGV_MSGS_RGS_01: per ogni atto applicabile o DA VERIFICARE assente dal Registro (cerca per tipologia, numero e data), aggiungi una riga nel foglio «Normative» (atti) o «Norme UNI, EN, ISO, CEI, CEN» (norme tecniche) con gli stessi stili della riga precedente, fondo giallo FFF2CC, commento sulla colonna A «Agente SGS <data>: riga nuova proposta», colonne compilate solo con dati riscontrati sulla fonte (Tipologia dalla lista del foglio «-», Numero, Data, Anno, Oggetto, Ambiti, Validità), «Note/Descrizione» che inizia con «PROPOSTO dall'Agente SGS il <data> – da validare RSGS.» seguita da sintesi, termini e link alla fonte, «Documento SGS di recepimento» nella forma «(proposta: …) – DA VERIFICARE». Per un atto che modifica o abroga un atto già registrato, non modificare la riga esistente: aggiungi la riga nuova e scrivi nella nota quale riga va aggiornata. Estendi il filtro automatico alle righe nuove. Salvataggio come al punto 3 (file nuovo nella stessa cartella, originale in `Superati/<AAAA-MM-GG>/`, ID in `file_agente`). Questa è una modifica dell'agente: l'esito diventa 3.
+   (v) Scadenze: nel foglio «Normative» segnala le righe con «Scadenza riscontro/attuazione» scaduta o entro 15 giorni e senza «Evidenza riscontro/attuazione». Le scadenze vanno anche in mail (se la mail non è prevista per altri motivi, inviala comunque quando c'è una scadenza entro 3 giorni).
 
 ## 3. Correzioni automatiche
 
@@ -104,7 +118,7 @@ Salva il report in `_Agente SGS/Report/Report controllo SGS <AAAA-MM-GG> - Esito
 
 ## 6. Mail
 
-Invia la mail (`send_message`, `htmlBody`) a `rudy.maccherozzi@amt.genova.it` **solo** con esito 2, esito 3, controllo incompleto (anche se un passo è fallito o un connettore mancava) **oppure** con esito 1 se il controllo 4C ha trovato almeno una novità normativa applicabile o da verificare (oggetto: `… – Esito 1: novità normative`, corpo: solo la tabella delle novità). Con esito 1 senza novità normative **non inviare mail**: il report su Drive e il pannello bastano.
+Invia la mail (`send_message`, `htmlBody`) a `rudy.maccherozzi@amt.genova.it` **solo** con esito 2, esito 3, controllo incompleto (anche se un passo è fallito o un connettore mancava) **oppure** con esito 1 se il controllo 4C ha trovato almeno una novità normativa applicabile o da verificare o una scadenza entro 3 giorni (oggetto: `… – Esito 1: novità normative`, corpo: solo la tabella delle novità). Con esito 1 senza novità normative **non inviare mail**: il report su Drive e il pannello bastano.
 
 - Oggetto: `[SGS TGV] Controllo documentazione <GG/MM/AAAA> – Esito <n>: <descrizione breve>`.
 - Corpo: contenuto dei punti 1-6 del report in tabelle HTML, con i link Drive; in fondo il link al report.
