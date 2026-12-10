@@ -194,6 +194,14 @@ function norm(p){
 async function call(server,tool,input){const r=await mcp.callTool(server,tool,input);return norm(r&&('payload' in r)?r.payload:r)}
 function say(el,t,err){el.textContent=t;el.classList.toggle('err',!!err)}
 function errText(e){return (e&&(e.message||e.code))?String(e.message||e.code):'errore sconosciuto'}
+const unmd=s=>String(s).replace(/\\([!-\/:-@\[-`{-~])/g,'$1');
+function pick(t){
+  try{return JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))}catch(e){}
+  const g=k=>{const m=new RegExp('"'+k+'"\\s*:\\s*("([^"]*)"|true|false)').exec(t);return m?(m[2]!==undefined?m[2]:m[1]==='true'):undefined};
+  const o={attivo:g('attivo'),orario:g('orario'),prossima_esecuzione:g('prossima_esecuzione'),ultimo_esito:g('ultimo_esito')};
+  if(o.attivo===undefined)throw{message:'formato del file di stato non riconosciuto'};
+  return o;
+}
 function lamp(cls,t){$('lamp').className='lamp '+cls;$('lampT').textContent=t}
 
 /* ---------- orologio e conto alla rovescia ---------- */
@@ -276,7 +284,7 @@ async function loadTrig(){
     const f=res&&res.files&&res.files[0]; if(!f)throw{message:'file di stato non trovato'};
     const c=await call(GD,'read_file_content',{fileId:f.id});
     const txt=(c&&(c.fileContent||c.content||c.text))||(typeof c==='string'?c:'');
-    trig=JSON.parse(txt.slice(txt.indexOf('{'),txt.lastIndexOf('}')+1));
+    trig=pick(unmd(txt));
     lamp(trig.attivo?'on':'off',trig.attivo?'In servizio':'Sospeso');
     $('mNext').textContent=trig.attivo&&trig.prossima_esecuzione?rome(new Date(trig.prossima_esecuzione),{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):'nessuna corsa programmata';
     $('mTime').textContent=trig.orario||'--:--';
@@ -350,8 +358,8 @@ async function openRep(i){
   try{
     const res=await call(GD,'read_file_content',{fileId:r.id});
     const txt=(res&&(res.fileContent||res.content||res.text))||(typeof res==='string'?res:'');
-    if(!r.esito){r.esito=esitoFromText(txt);showArc();draw();figures()}
-    md(box,txt||'Report vuoto.');
+    if(!r.esito){r.esito=esitoFromText(unmd(txt));showArc();draw();figures()}
+    md(box,unmd(txt)||'Report vuoto.');
     if(r.url&&/^https:\/\//.test(r.url)){const a=document.createElement('a');a.href=r.url;a.textContent='Apri il report su Drive';const pp=document.createElement('p');pp.appendChild(a);box.appendChild(pp)}
   }catch(e){msgIn(box,'Report non leggibile: '+errText(e),true)}
 }
