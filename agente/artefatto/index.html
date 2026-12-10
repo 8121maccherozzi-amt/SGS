@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agente SGS</title>
-<meta name="claude:search" content="Pannello di controllo di un agente automatico che ogni mattina verifica la documentazione di un Sistema di Gestione della Sicurezza su Google Drive. Mostra lo stato dell'attività pianificata, una linea a fermate con l'esito di ogni giorno, l'ultimo report e l'archivio, con comandi per eseguire subito il controllo, sospenderlo, cambiare orario e modificare le istruzioni. Ricorda lo schema di una linea metropolitana.">
+<meta name="claude:search" content="Pannello di controllo di un agente automatico che ogni mattina verifica la documentazione di un Sistema di Gestione della Sicurezza su Google Drive. Mostra lo stato dell'attività pianificata, una linea a fermate con l'esito di ogni giorno, l'ultimo report e l'archivio, con comandi da copiare e inviare a Claude per eseguire subito il controllo, sospenderlo, cambiare orario e modificare le istruzioni. Ricorda lo schema di una linea metropolitana.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -50,6 +50,10 @@ textarea{width:100%;min-height:340px;font:14px/1.5 ui-monospace,Menlo,monospace;
 .msg.err{color:var(--r)}
 .links a{display:block;color:var(--b);padding:4px 0}
 .list{list-style:none;margin:0;padding:0}
+.cmds{list-style:none;margin:0 0 12px;padding:0}
+.cmds li{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--rule);padding:6px 0}
+.cmds code{font-weight:600}
+.cmds button{min-height:40px;font-size:14px;padding:0 12px}
 .list li{border-top:1px solid var(--rule)}
 .list button{all:unset;display:flex;gap:10px;align-items:center;width:100%;padding:10px 2px;cursor:pointer}
 .list button:focus-visible{outline:3px solid var(--b)}
@@ -99,14 +103,12 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
   <aside>
     <section class="panel" aria-labelledby="hAz">
       <h2 id="hAz">Comandi</h2>
+      <p class="note" style="margin-top:0">Copia un comando e invialo a Claude con <b>Commenta</b> su questa pagina: l'agente lo esegue appena lo riceve.</p>
+      <ul class="cmds" id="cmds"></ul>
       <div class="row">
-        <button class="pri" id="bRun" disabled>Esegui ora</button>
-        <button id="bToggle" disabled>Sospendi</button>
-      </div>
-      <div class="row">
-        <label for="tOra">Orario giornaliero</label>
-        <input type="time" id="tOra" step="60">
-        <button id="bOra" disabled>Salva</button>
+        <label for="tOra">Nuovo orario</label>
+        <input type="time" id="tOra" step="60" value="05:33">
+        <button id="bOra">Copia comando</button>
       </div>
       <div class="msg" id="mAz" role="status"></div>
     </section>
@@ -131,25 +133,23 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
     <section class="panel">
       <details id="dIst">
         <summary>Istruzioni dell'agente</summary>
-        <p class="note">È il testo che l'agente esegue a ogni controllo. Le modifiche valgono dal controllo successivo.</p>
-        <textarea id="tIst" spellcheck="false" aria-label="Istruzioni dell'agente"></textarea>
-        <div class="row"><button class="pri" id="bIst" disabled>Salva istruzioni</button><button id="bIstR" disabled>Annulla modifiche</button></div>
-        <div class="msg" id="mIst" role="status"></div>
+        <p class="note">È il testo che l'agente esegue a ogni controllo. Per cambiarlo, invia a Claude un commento che inizia con «Modifica istruzioni:» seguito da cosa cambiare.</p>
+        <textarea id="tIst" spellcheck="false" readonly aria-label="Istruzioni dell'agente"></textarea>
       </details>
     </section>
-    <p class="note">Il controllo gira in una sessione Claude Code collegata a Drive, Docs, Sheets e Gmail; questa pagina la comanda e ne mostra i risultati.</p>
+    <p class="note">Il controllo gira in una sessione Claude Code collegata a Drive, Docs, Sheets e Gmail. Questa pagina legge da Drive lo stato e i report; i comandi arrivano all'agente come commenti.</p>
   </div>
 </div></main>
 
 <script>
 {
-const TRIG='trig_01C3d5rdfCYPnvZ7cWsPFmGj', AG='1hJGXTj95nXE3X2WKWpJho00In9i6u9Ub', RS='claude-code-remote', GD='Google Drive';
+const AG='1hJGXTj95nXE3X2WKWpJho00In9i6u9Ub', GD='Google Drive';
 const $=id=>document.getElementById(id);
 const COL={'1':'var(--g)','2':'var(--b)','3':'var(--a)','i':'var(--r)'};
 const TXT={'1':'Esito 1','2':'Esito 2','3':'Esito 3','i':'Incompleto'};
 const rome=(d,o)=>new Intl.DateTimeFormat('it-IT',Object.assign({timeZone:'Europe/Rome'},o)).format(d);
 const dayKey=d=>rome(d,{year:'numeric',month:'2-digit',day:'2-digit'});
-let mcp=null, trig=null, reports=[], promptOrig='';
+let mcp=null, trig=null, reports=[];
 
 function norm(p){
   if(p&&typeof p==='object'&&p.structuredContent)p=p.structuredContent;
@@ -184,52 +184,27 @@ function draw(){
 }
 const ro=new ResizeObserver(draw); ro.observe(svg); draw();
 
-/* ---------- trigger ---------- */
-function cronTime(c){const m=/(\d+)\s+(\d+)\s+\*\s+\*\s+\*/.exec(c||'');return m?String(m[2]).padStart(2,'0')+':'+String(m[1]).padStart(2,'0'):''}
-function findTrig(p){
-  const arr=(p&&(p.triggers||p.items||p.data))||(Array.isArray(p)?p:[]);
-  return arr.find(t=>t.id===TRIG)||arr.find(t=>/Agente SGS|Controllo giornaliero SGS/.test(t.name||''))||null;
+/* ---------- stato (da Drive) ---------- */
+const CMDS=[['Esegui ora','Esegui ora il controllo SGS'],['Sospendi','Sospendi il controllo giornaliero SGS'],['Riattiva','Riattiva il controllo giornaliero SGS']];
+function copy(t){
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(()=>say($('mAz'),'Copiato: «'+t+'». Incollalo in un commento a Claude.'),()=>say($('mAz'),'Copia non riuscita: scrivi a mano «'+t+'».',true))}
+  else say($('mAz'),'Scrivi nel commento: «'+t+'».');
 }
-function showTrig(){
-  if(!trig){$('fStato').textContent='Non trovato';$('fProssima').textContent='—';return}
-  $('fStato').textContent=trig.enabled?'Attivo':'Sospeso';
-  $('fProssima').textContent=trig.enabled&&trig.next_run_at?rome(new Date(trig.next_run_at),{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
-  $('bToggle').textContent=trig.enabled?'Sospendi':'Riattiva';
-  $('tOra').value=cronTime(trig.cron_expression);
-  const pr=(trig.derived_state&&trig.derived_state.prompt)||trig.prompt||'';
-  if(pr&&!$('tIst').dataset.dirty){promptOrig=pr;$('tIst').value=pr}
-  ['bRun','bToggle','bOra','bIst','bIstR'].forEach(b=>$(b).disabled=false);
-  if(trig.last_run&&trig.last_run.status&&trig.last_run.status!=='SUCCEEDED')say($('mAz'),'Ultimo avvio: '+trig.last_run.status,true);
-}
+CMDS.forEach(([l,t])=>{const li=document.createElement('li'),c=document.createElement('code'),b=document.createElement('button');c.textContent=t;b.textContent='Copia';b.setAttribute('aria-label','Copia comando '+l);b.onclick=()=>copy(t);li.append(c,b);$('cmds').appendChild(li)});
+$('bOra').onclick=()=>{const v=$('tOra').value;if(!/^\d\d:\d\d$/.test(v)){say($('mAz'),'Inserisci un orario valido.',true);return}copy('Imposta il controllo SGS ogni giorno alle '+v)};
 async function loadTrig(){
-  try{trig=findTrig(await call(RS,'list_triggers',{limit:100}));showTrig()}
-  catch(e){$('fStato').textContent='Non disponibile';say($('mAz'),'Attività pianificata non leggibile: '+errText(e),true)}
+  try{
+    const res=await call(GD,'search_files',{query:`'${AG}' in ancestors and title = 'stato_agente.txt' and trashed = false`,orderBy:'modifiedTime desc',pageSize:5,excludeContentSnippets:true});
+    const f=res&&res.files&&res.files[0]; if(!f)throw{message:'file di stato non trovato'};
+    const c=await call(GD,'read_file_content',{fileId:f.id});
+    const txt=(c&&(c.fileContent||c.content||c.text))||(typeof c==='string'?c:'');
+    trig=JSON.parse(txt.slice(txt.indexOf('{'),txt.lastIndexOf('}')+1));
+    $('fStato').textContent=trig.attivo?'Attivo':'Sospeso';
+    $('fProssima').textContent=trig.attivo&&trig.prossima_esecuzione?rome(new Date(trig.prossima_esecuzione),{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
+    if(trig.orario)$('tOra').value=trig.orario;
+    if(trig.istruzioni)$('tIst').value=trig.istruzioni;
+  }catch(e){$('fStato').textContent='Non disponibile';$('fProssima').textContent='—';say($('mAz'),'Stato non leggibile: '+errText(e),true)}
 }
-$('bRun').onclick=async()=>{
-  const b=$('bRun');b.disabled=true;say($('mAz'),'Avvio in corso…');
-  try{await call(RS,'fire_trigger',{trigger_id:TRIG,text:'Avvio manuale dal pannello Agente SGS.'});say($('mAz'),'Controllo avviato. Il report compare qui al termine (di solito entro 30 minuti).')}
-  catch(e){say($('mAz'),'Avvio non riuscito: '+errText(e),true)}
-  b.disabled=false;
-};
-$('bToggle').onclick=async()=>{
-  if(!trig)return; const en=!trig.enabled;
-  try{await call(RS,'update_trigger',{trigger_id:TRIG,enabled:en});trig.enabled=en;await loadTrig();say($('mAz'),en?'Controllo giornaliero riattivato.':'Controllo giornaliero sospeso.')}
-  catch(e){say($('mAz'),'Modifica non riuscita: '+errText(e),true)}
-};
-$('bOra').onclick=async()=>{
-  const v=$('tOra').value; if(!/^\d\d:\d\d$/.test(v)){say($('mAz'),'Inserisci un orario valido.',true);return}
-  const [h,m]=v.split(':').map(Number);
-  try{await call(RS,'update_trigger',{trigger_id:TRIG,cron_expression:`CRON_TZ=Europe/Rome ${m} ${h} * * *`});await loadTrig();say($('mAz'),'Orario aggiornato: ogni giorno alle '+v+' (ora di Roma).')}
-  catch(e){say($('mAz'),'Orario non salvato: '+errText(e),true)}
-};
-$('tIst').oninput=()=>{$('tIst').dataset.dirty='1'};
-$('bIstR').onclick=()=>{$('tIst').value=promptOrig;delete $('tIst').dataset.dirty;say($('mIst'),'Modifiche annullate.')};
-$('bIst').onclick=async()=>{
-  const v=$('tIst').value.trim(); if(v.length<200){say($('mIst'),'Testo troppo corto: istruzioni non salvate.',true);return}
-  if(v===promptOrig.trim()){say($('mIst'),'Nessuna modifica da salvare.');return}
-  try{await call(RS,'update_trigger',{trigger_id:TRIG,prompt:v});delete $('tIst').dataset.dirty;promptOrig=v;say($('mIst'),'Istruzioni salvate: valgono dal prossimo controllo.')}
-  catch(e){say($('mIst'),'Istruzioni non salvate: '+errText(e),true)}
-};
 
 /* ---------- reports ---------- */
 function parseRep(f){
