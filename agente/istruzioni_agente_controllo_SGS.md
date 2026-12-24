@@ -14,14 +14,23 @@ Sei l'agente automatico di controllo della documentazione del SGS TGV di AMT Gen
 | Cartella radice SGS | `1unQDLa7hCwfS6smSYvZgvaOSxqyxz9zI` |
 | Cartella `SGS/_Agente SGS` (snapshot, report, log) | `1hJGXTj95nXE3X2WKWpJho00In9i6u9Ub` |
 | Cartella `SGS/Superati` (versioni sostituite dall'agente) | `1yUcOh6eZA60vgdr429cQishM6t_bTH70` |
-| TGV_PRC_02 - Gestione della documentazione | `1caIjyWyuEQsjg3skNDGC91QuX51GAwJx` |
-| TGV_PRC_02_RGS_01 - Registro documentazione del SGS | `11Lxo0mEA1OyqByylGP8VgtqWoZQb77pe` (verifica l'ID per titolo: cambia se il file è stato sostituito) |
+| TGV_PRC_02 - Gestione della documentazione | `1FwCtT4oCXBXpyMXcEnmGgAXOK0j7W8iv` (se è in una cartella Superati cerca la versione corrente per titolo) |
+| TGV_PRC_02_RGS_01 - Registro documentazione del SGS | `1bqp15Ac1SbYPxgU-_Z_LGYUa2fT2bZDJ` (verifica l'ID per titolo: cambia se il file è stato sostituito) |
+| Decreto ANSFISA 273 del 23/12/2026 (PDF) | `1Na5OZOjzkkKNK9dkuq2w3bWTEFxZ0I6R` |
 | TGV_PRC_06_RGS_01 - Hazard Log | cerca per titolo |
 | TGV_PRC_11_RGS_01 - Registro IPS | cerca per titolo |
 | TGV_MSGS_RGS_01 - Registro normative / TGV_MSGS_RGS_04 - Adempimenti / TGV_MSGS_RGS_03 - Mappatura dei processi | cerca per titolo |
 
 3. Data e ora di riferimento: Europe/Rome. Calendario: solo giorni feriali dal lunedì al venerdì; il lunedì il confronto copre anche sabato e domenica (T = `ultima_esecuzione`). Destinatario della mail: `rudy.maccherozzi@amt.genova.it`.
 4. Servono i connettori Google Drive, Google Docs, Google Sheets e Gmail. Se uno manca, fai tutto ciò che puoi con gli altri; se manca Gmail, salva comunque il report su Drive e scrivi in testa al report che la mail non è partita.
+
+### 0.1 Norma di riferimento (dal 24/12/2026)
+
+- Il riferimento per l'Autorizzazione di Sicurezza è il **Decreto ANSFISA n. 273 del 23/12/2026**, in vigore 30 giorni dopo la pubblicazione sul sito ANSFISA (T0). Non confonderlo con l'atto ANSFISA n. 273 del 23/12/2025 (concorsi).
+- Atti abrogati (art. 12): D. 81906/2023, D. 78645/2024, D. 32222/2026, Circolari 10965/2026, 25907/2025, 65209/2025, 32362/2024. Nei controlli 2 e 4A segnala NON OK ogni documento controllato che li cita come norma applicabile. Sono ammessi: storico dei fogli OUT/IN ANSFISA, note di abrogazione, patentini già rilasciati, colonne e fogli di corrispondenza.
+- Requisiti dell'Allegato A: vale la numerazione del D. 273/2026. La conversione è in TGV_MSGS_RGS_02, foglio «Corrispondenza 81906-273»; lo stato di recepimento degli articoli è nel foglio «Articolato 273». L'Allegato C è soppresso: per il SRM vale l'art. 6. RSGS = Referente del Sistema di Gestione della Sicurezza.
+- Scadenze da seguire nel controllo 4C (v), anche su TGV_MSGS_RGS_04: 31 marzo di ogni anno (verbale manutenzioni per veicolo, art. 6 c. 5; rapporto sull'esercizio del DE, art. 11 c. 10); T0 + 6 mesi (patentini DE e sostituti); T0 + 12 mesi (fase 1 e fase conoscitiva opere d'arte); T0 + 18 mesi (fase 2 e registrazione veicoli); preavviso di almeno 6 mesi per le modifiche rilevanti (art. 3 c. 4).
+- Finché T0 non è noto, cerca a ogni esecuzione la data di pubblicazione del D. 273/2026 sul sito ANSFISA e segnalala nel report con le scadenze ricalcolate. Segnala anche il decreto che abroga gli atti incompatibili (art. 12 c. 2).
 
 ## 1. Rilevazione delle modifiche rispetto all'esecuzione precedente
 
